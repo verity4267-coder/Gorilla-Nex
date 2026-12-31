@@ -1,0 +1,62 @@
+
+name: Build Gorilla NEX APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Extrair projeto Unity
+        id: locate
+        shell: bash
+        run: |
+          set -e
+          mkdir -p extracted
+          unzip -q Gorilla_NEX_Projeto_Completo_Atualizado.zip -d extracted
+
+          VERSION_FILE=$(find extracted -type f -path '*/ProjectSettings/ProjectVersion.txt' -print -quit)
+
+          if [ -z "$VERSION_FILE" ]; then
+            echo "::error::Projeto Unity não encontrado dentro do ZIP"
+            exit 1
+          fi
+
+          PROJECT_DIR="${VERSION_FILE%/ProjectSettings/ProjectVersion.txt}"
+
+          test -d "$PROJECT_DIR/Assets"
+          test -d "$PROJECT_DIR/Packages"
+
+          echo "projectPath=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Compilar Gorilla NEX
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: ${{ steps.locate.outputs.projectPath }}
+          targetPlatform: Android
+          androidExportType: androidPackage
+          buildName: GorillaNEX
+          buildsPath: build
+          versioning: None
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gorilla-NEX-APK
+          path: build/Android/**/*.apk
+          if-no-files-found: error
